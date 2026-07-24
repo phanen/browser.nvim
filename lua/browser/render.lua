@@ -424,6 +424,11 @@ local function walk(node)
   -- Skip script/style content
   if tag == 'script' or tag == 'style' then return end
 
+  -- Capture pre-state so we can record the anchor AFTER the handler runs.
+  -- Handlers like <h2> call ensure_new_line() before writing content, so
+  -- recording before dispatch would land on a line that gets shifted away.
+  local pre_line = state.line
+
   -- Dispatch to tag handler, or generic (render children) for unknown tags
   local handler = M.handlers[tag]
   if handler then
@@ -437,10 +442,24 @@ local function walk(node)
     end
   end
 
-  -- Record id anchors (like shr-descend recording shr--link-targets)
+  -- Record id anchors AFTER dispatch so the position reflects the content
+  -- line. Scan backward from state.line - 1 to find the closest non-empty
+  -- line written by this element. For block handlers that advance state.line
+  -- past the content, the content is on the last non-empty line <= state.line.
   if node.getAttribute then
     local id = node:getAttribute('id')
-    if id and id ~= '' then state.targets[id] = { line = state.line, col = state.col } end
+    if id and id ~= '' then
+      local target_line = state.line - 1
+      while target_line >= pre_line do
+        local line_content = state.lines[target_line + 1]
+        if line_content and #line_content:gsub('%s+', '') > 0 then
+          state.targets[id] = { line = target_line, col = 0 }
+          break
+        end
+        target_line = target_line - 1
+      end
+      if not state.targets[id] then state.targets[id] = { line = state.line, col = state.col } end
+    end
   end
 end
 
@@ -712,10 +731,9 @@ end
 function M.handlers.li(node)
   if state.col > 0 then new_line() end
 
-  -- Write bullet/number before indent
-  local saved_col = state.col
+  -- Write indent (current list indent from enclosing <ul>/<ol>)
+  write_indent()
   local saved_indent = state.indent
-  state.indent = 0
 
   if state.list_type == 'ol' then
     local prefix = ('%d. '):format(state.list_counter)
@@ -725,11 +743,9 @@ function M.handlers.li(node)
     write_literal(state.bullet .. ' ')
   end
 
-  -- Restore indent for content
-  state.indent = saved_indent
-  -- Account for the bullet width in effective indent
+  -- Account for the bullet width in effective indent for wrapped/child content
   local bullet_indent = state.col
-  state.indent = state.indent + bullet_indent
+  state.indent = saved_indent + bullet_indent
 
   if node.childNodes then
     for i = 1, node.childNodes.length do
