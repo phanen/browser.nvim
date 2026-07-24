@@ -1153,15 +1153,60 @@ local function resolve_url(base, ref)
   return dir .. ref
 end
 
---- Follow the link under the cursor (open with system handler)
+--- Find the link at the current cursor position, or return nil.
+---@return table|nil link entry from the links list
+local function link_at_cursor()
+  local cursor = api.nvim_win_get_cursor(0)
+  local row, col = cursor[1] - 1, cursor[2] -- 0-based
+  -- Get all link extmarks overlapping the cursor position
+  local marks = api.nvim_buf_get_extmarks(
+    0,
+    NS_LINK,
+    { row, col },
+    { row, col },
+    { details = true }
+  )
+  for _, m in ipairs(marks) do
+    local mark_id = m[1]
+    for _, lnk in ipairs(links) do
+      if lnk.mark_id == mark_id then return lnk end
+    end
+  end
+  return nil
+end
+
+--- Follow the link under the cursor.
+--- If no link was focused via <Tab>, auto-detect the link at cursor position.
 function M.follow_link()
-  if link_cursor < 1 or link_cursor > #links then
-    vim.notify('No link selected. Press <Tab> first.', vim.log.levels.INFO)
-    return
+  -- Try link at cursor first, fall back to link_cursor selection
+  local link = link_at_cursor()
+  if not link and link_cursor >= 1 and link_cursor <= #links then link = links[link_cursor] end
+
+  if not link or not link.url then
+    -- No link found at cursor: if there are links on the page, auto-select first one
+    if #links > 0 then
+      -- Find nearest link on the same line or next
+      local cursor = api.nvim_win_get_cursor(0)
+      local row = cursor[1] - 1
+      local best, best_dist
+      for _, lnk in ipairs(links) do
+        local pos = api.nvim_buf_get_extmark_by_id(0, NS_LINK, lnk.mark_id, {})
+        if pos[1] then
+          local dist = math.abs(pos[1] - row)
+          if not best_dist or dist < best_dist then
+            best = lnk
+            best_dist = dist
+          end
+        end
+      end
+      if best then link = best end
+    end
   end
 
-  local link = links[link_cursor]
-  if not link.url then return end
+  if not link or not link.url then
+    vim.notify('No link found under cursor', vim.log.levels.INFO)
+    return
+  end
 
   local url = link.url
   url = resolve_url(base_url, url)
