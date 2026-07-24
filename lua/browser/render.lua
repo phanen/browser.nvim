@@ -290,16 +290,17 @@ local function render_text(raw)
     end
 
     local chunk = text
-    if #chunk > remaining then
+    local wrapped = false
+    if #text > remaining then
       -- Find last space within limit for clean word break
-      local break_at = chunk:sub(1, remaining):find(' [^ ]*$')
+      local break_at = text:sub(1, remaining):find(' [^ ]*$')
       if not break_at or break_at <= 1 then
         -- No good break point: force-break at column limit
         break_at = remaining
       end
-      chunk = chunk:sub(1, break_at)
-      text = chunk:match(' $') and (chunk:sub(1, -2) .. text:sub(break_at + 1))
-        or (text:sub(break_at + 1))
+      chunk = text:sub(1, break_at):gsub(' +$', '')
+      text = text:sub(break_at + 1):gsub('^ +', '')
+      wrapped = true
     else
       text = ''
     end
@@ -311,7 +312,7 @@ local function render_text(raw)
     state.col = state.col + #chunk
     apply_style(start_line, start_col, state.line, state.col)
 
-    if text ~= '' and state.col >= state.width then
+    if wrapped and text ~= '' then
       new_line()
       write_indent()
     end
