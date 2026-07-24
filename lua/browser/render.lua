@@ -32,6 +32,10 @@ local link_cursor = 0
 ---@type table<string, {line: integer, col: integer}>
 local targets = {}
 
+-- Current page base URL for relative link resolution
+---@type string|nil
+local base_url = nil
+
 -----------------------------------------------------------------------
 -- Highlight groups
 -----------------------------------------------------------------------
@@ -967,12 +971,15 @@ end
 ---@param html string HTML source
 ---@param bufnr integer target buffer number
 ---@param width? integer render width (default: window width)
-function M.render_html(html, bufnr, width)
+---@param url? string base URL for relative link resolution
+function M.render_html(html, bufnr, width, url)
   width = width or api.nvim_win_get_width(0)
   links = {}
   link_cursor = 0
   pending_styles = {}
   pending_links = {}
+
+  base_url = url or base_url -- update base URL for this page
 
   -- Parse HTML: try gumbo first, fall back to basic parser
   local ok, gumbo = pcall(require, 'gumbo')
@@ -988,6 +995,17 @@ function M.render_html(html, bufnr, width)
     -- TODO: implement basic HTML parser (deps/parse.lua)
     require('browser.parse').parse_into(html, bufnr, width)
     return
+  end
+
+  -- <base href="..."> in <head> overrides the base URL for this page
+  local head0 = doc.head
+  if head0 and head0.getElementsByTagName then
+    local bases = head0:getElementsByTagName('base')
+    local base_el = bases and bases[1]
+    if base_el and base_el.getAttribute then
+      local href = base_el:getAttribute('href')
+      if href and href ~= '' then base_url = href end
+    end
   end
 
   -- Initialize buffer
@@ -1043,6 +1061,10 @@ function M.get_title()
   -- Extract from buffer first line if it looks like a title banner
   return ''
 end
+
+--- Get the current page's base URL (for relative link resolution)
+---@return string|nil
+function M.get_base_url() return base_url end
 
 --- Move cursor to the next link in the buffer
 function M.next_link()
@@ -1105,6 +1127,32 @@ function M.prev_link()
   if link.url then vim.api.nvim_echo({ { '-> ' .. link.url, 'BrowserLink' } }, false, {}) end
 end
 
+--- Resolve a possibly-relative URL against a base URL (simplified RFC 3986)
+---@param base string|nil base URL (e.g. "https://example.com/dir/page.html")
+---@param ref string  reference URL to resolve
+---@return string resolved absolute URL
+local function resolve_url(base, ref)
+  if not base or base == '' then return ref end
+  -- Already absolute
+  if ref:match('^https?://') or ref:match('^file://') then return ref end
+  -- Protocol-relative: inherit scheme from base
+  if ref:sub(1, 2) == '//' then
+    local scheme = base:match('^(https?:)') or 'https:'
+    return scheme .. ref
+  end
+  -- Fragment only
+  if ref:sub(1, 1) == '#' then return ref end
+  -- Absolute path: replace path in base
+  if ref:sub(1, 1) == '/' then
+    local origin = base:match('^(https?://[^/]+)')
+    if origin then return origin .. ref end
+    return ref
+  end
+  -- Relative path: resolve against base directory
+  local dir = base:match('^(.+/)[^/]*$') or base
+  return dir .. ref
+end
+
 --- Follow the link under the cursor (open with system handler)
 function M.follow_link()
   if link_cursor < 1 or link_cursor > #links then
@@ -1116,6 +1164,7 @@ function M.follow_link()
   if not link.url then return end
 
   local url = link.url
+  url = resolve_url(base_url, url)
 
   -- Handle fragment URLs (jump to anchor within same buffer)
   if url:match('^#') then
@@ -1142,7 +1191,9 @@ function M.follow_link()
         return
       end
       local html = result.stdout or ''
-      vim.schedule(function() require('browser').open_html(html, { title = url }) end)
+      vim.schedule(
+        function() require('browser').open_html(html, { title = url, base_url = url }) end
+      )
     end)
     return
   end
@@ -1167,12 +1218,15 @@ function M.get_links() return links end
 ---@param root table DOM node with childNodes, getAttribute, localName, type fields
 ---@param bufnr integer target buffer
 ---@param width? integer render width
-function M.render_html_from_dom(root, bufnr, width)
+---@param url? string base URL for relative link resolution
+function M.render_html_from_dom(root, bufnr, width, url)
   width = width or api.nvim_win_get_width(0)
   links = {}
   link_cursor = 0
   pending_styles = {}
   pending_links = {}
+
+  base_url = url or base_url
 
   api.nvim_set_option_value('modifiable', true, { buf = bufnr })
   api.nvim_buf_clear_namespace(bufnr, NS_STYLE, 0, -1)

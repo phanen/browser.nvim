@@ -110,44 +110,44 @@ function M.parse_into(html, bufnr, width)
       if tag_content:sub(1, 3) == '!--' then
         local comment_end = html:find('-->', pos, true)
         if comment_end then pos = comment_end + 3 end
-        goto continue
-      end
-
       -- Skip doctype
-      if tag_content:sub(1, 1) == '!' then goto continue end
+      elseif tag_content:sub(1, 1) == '!' then
+        -- skip
+      else
+        -- Parse tag name and attributes
+        local is_closing = tag_content:sub(1, 1) == '/'
+        local is_self_closing = tag_content:sub(-1) == '/'
+        if is_closing then tag_content = tag_content:sub(2) end
+        if is_self_closing then tag_content = tag_content:sub(1, -2) end
 
-      -- Parse tag name and attributes
-      local is_closing = tag_content:sub(1, 1) == '/'
-      local is_self_closing = tag_content:sub(-1) == '/'
-      if is_closing then tag_content = tag_content:sub(2) end
-      if is_self_closing then tag_content = tag_content:sub(1, -2) end
+        -- Remove comments within tags
+        tag_content = tag_content:gsub('/%*.-*/', '')
 
-      -- Remove comments within tags
-      tag_content = tag_content:gsub('/%*.-*/', '')
+        local tag_name = tag_content:match('^[%w%-]+')
+        if tag_name then
+          tag_name = tag_name:lower()
 
-      local tag_name = tag_content:match('^[%w%-]+')
-      if not tag_name then goto continue end
-      tag_name = tag_name:lower()
+          local attr_str = tag_content:sub(#tag_name + 1)
+          local attrs = parse_attrs(attr_str)
 
-      local attr_str = tag_content:sub(#tag_name + 1)
-      local attrs = parse_attrs(attr_str)
+          -- Handle skip tags
+          if SKIP_TAGS[tag_name] and not is_closing then
+            skip_depth = skip_depth + 1
+          elseif SKIP_TAGS[tag_name] and is_closing then
+            skip_depth = math.max(0, skip_depth - 1)
+          end
 
-      -- Handle skip tags
-      if SKIP_TAGS[tag_name] and not is_closing then
-        skip_depth = skip_depth + 1
-      elseif SKIP_TAGS[tag_name] and is_closing then
-        skip_depth = math.max(0, skip_depth - 1)
+          if skip_depth == 0 then
+            tokens[#tokens + 1] = {
+              type = 'tag',
+              name = tag_name,
+              closing = is_closing,
+              self_closing = is_self_closing,
+              attrs = attrs,
+            }
+          end
+        end
       end
-
-      if skip_depth > 0 then goto continue end
-
-      tokens[#tokens + 1] = {
-        type = 'tag',
-        name = tag_name,
-        closing = is_closing,
-        self_closing = is_self_closing,
-        attrs = attrs,
-      }
     else
       -- Text content
       local next_tag = html:find('<', pos, true) or (#html + 1)
@@ -161,7 +161,6 @@ function M.parse_into(html, bufnr, width)
         }
       end
     end
-    ::continue::
   end
 
   -- Now replay tokens through render.lua's public rendering functions

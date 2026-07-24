@@ -7,7 +7,7 @@ local render = require('browser.render')
 
 --- Open a browser buffer and render the given HTML string.
 ---@param html string
----@param opts? {bufnr?: integer, winid?: integer, width?: integer, title?: string}
+---@param opts? {bufnr?: integer, winid?: integer, width?: integer, title?: string, base_url?: string}
 ---@return integer bufnr
 function M.open_html(html, opts)
   opts = opts or {}
@@ -35,7 +35,7 @@ function M.open_html(html, opts)
   vim.api.nvim_set_option_value('concealcursor', 'nc', { win = winid })
   vim.api.nvim_set_option_value('linebreak', true, { win = winid })
 
-  render.render_html(html, bufnr, width)
+  render.render_html(html, bufnr, width, opts.base_url)
 
   vim.api.nvim_set_option_value('modifiable', false, { buf = bufnr })
   vim.api.nvim_buf_set_keymap(

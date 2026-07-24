@@ -30,7 +30,9 @@ vim.api.nvim_create_user_command('BrowserOpen', function(opts)
         return
       end
       local html = result.stdout or ''
-      vim.schedule(function() require('browser').open_html(html, { title = arg }) end)
+      vim.schedule(
+        function() require('browser').open_html(html, { title = arg, base_url = arg }) end
+      )
     end)
   end
 end, {
