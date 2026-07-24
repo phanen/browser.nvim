@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>browser.nvim Test Page</title>
+</head>
+<body>
+  <h1>browser.nvim Prototype</h1>
+  <p>This is a <b>test page</b> for the <i>browser.nvim</i> plugin.
+     It renders HTML inside a Neovim buffer using <code>extmarks</code> for styling.</p>
+
+  <h2>Links</h2>
+  <p>Visit the <a href="https://github.com/neovim/neovim">Neovim</a> project
+     or check out <a href="https://github.com/qutebrowser/qutebrowser">qutebrowser</a>.</p>
+  <p>Internal anchor: <a href="#section2">Jump to Section 2</a></p>
+
+  <h2 id="section2">Section 2: Lists</h2>
+  <h3>Unordered List</h3>
+  <ul>
+    <li>First item with <b>bold</b> text</li>
+    <li>Second item with a <a href="https://example.com">link</a></li>
+    <li>Third item with <code>code</code> formatting</li>
+  </ul>
+
+  <h3>Ordered List</h3>
+  <ol>
+    <li>Step one: install lua-gumbo</li>
+    <li>Step two: parse HTML</li>
+    <li>Step three: render to buffer</li>
+  </ol>
+
+  <h2>Preformatted Code</h2>
+  <pre><code>local gumbo = require('gumbo')
+local doc = gumbo.parse(html)
+for node in doc.body:walk() do
+  print(node.type, node.localName or node.data)
+end</code></pre>
+
+  <h2>Blockquote</h2>
+  <blockquote>
+    <p>The best way to predict the future is to invent it. -- Alan Kay</p>
+  </blockquote>
+
+  <h2>Table</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Browser</th>
+        <th>Language</th>
+        <th>Rendering</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>ELinks</td>
+        <td>C + Lua</td>
+        <td>terminal grid</td>
+      </tr>
+      <tr>
+        <td>shr.el</td>
+        <td>Emacs Lisp</td>
+        <td>text properties</td>
+      </tr>
+      <tr>
+        <td>browser.nvim</td>
+        <td>Lua</td>
+        <td>buffer + extmark</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Images</h2>
+  <p><img src="logo.png" alt="Browser Logo"> An image placeholder.</p>
+
+  <h2>Inline Elements</h2>
+  <p>This sentence has <em>emphasis</em>, <strong>strong text</strong>,
+     <u>underline</u>, <s>strikethrough</s>, and <mark>highlighted</mark> words.</p>
+  <p>E=mc<sup>2</sup> and H<sub>2</sub>O are examples of sub/superscript.</p>
+
+  <hr>
+  <p><small>browser.nvim prototype test page</small></p>
+</body>
+</html>
