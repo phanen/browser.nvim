@@ -28,6 +28,10 @@ local state
 local links = {}
 local link_cursor = 0
 
+-- Anchor targets: id -> {line, col} persisted across render for follow_link
+---@type table<string, {line: integer, col: integer}>
+local targets = {}
+
 -----------------------------------------------------------------------
 -- Highlight groups
 -----------------------------------------------------------------------
@@ -1010,6 +1014,9 @@ function M.render_html(html, bufnr, width)
   flush_to_buffer()
   apply_pending_extmarks()
 
+  -- Persist anchor targets for follow_link (state is nil'd below)
+  targets = state.targets
+
   api.nvim_set_option_value('modifiable', false, { buf = bufnr })
   state = nil
 end
@@ -1094,12 +1101,11 @@ function M.follow_link()
 
   local url = link.url
 
-  -- Handle relative URLs (just log for now)
+  -- Handle fragment URLs (jump to anchor within same buffer)
   if url:match('^#') then
-    -- Fragment: jump to anchor
     local target_id = url:sub(2)
-    if state and state.targets[target_id] then
-      local tgt = state.targets[target_id]
+    if targets[target_id] then
+      local tgt = targets[target_id]
       api.nvim_win_set_cursor(0, { tgt.line + 1, tgt.col })
     else
       vim.notify('Anchor not found: ' .. target_id, vim.log.levels.WARN)
@@ -1107,8 +1113,33 @@ function M.follow_link()
     return
   end
 
-  -- Open URL with system browser
-  vim.ui.open(url)
+  -- Fetch http(s) URLs via curl, render result in a new browser buffer
+  if url:match('^https?://') then
+    vim.notify('Fetching ' .. url .. '...', vim.log.levels.INFO)
+    vim.system({ 'curl', '-sL', url }, {}, function(result)
+      if result.code ~= 0 then
+        vim.schedule(
+          function()
+            vim.notify('browser: fetch failed (exit ' .. result.code .. ')', vim.log.levels.ERROR)
+          end
+        )
+        return
+      end
+      local html = result.stdout or ''
+      vim.schedule(function() require('browser').open_html(html, { title = url }) end)
+    end)
+    return
+  end
+
+  -- Relative path or file:// URL: open via browser.open_file
+  local path = url:gsub('^file://', '')
+  local stat = vim.uv.fs_stat(path)
+  if stat and stat.type == 'file' then
+    require('browser').open_file(path)
+    return
+  end
+
+  vim.notify('browser: unsupported URL: ' .. url, vim.log.levels.WARN)
 end
 
 --- Get all links in the current render
@@ -1142,6 +1173,7 @@ function M.render_html_from_dom(root, bufnr, width)
   end
   flush_to_buffer()
   apply_pending_extmarks()
+  targets = state.targets
 
   api.nvim_set_option_value('modifiable', false, { buf = bufnr })
   state = nil
